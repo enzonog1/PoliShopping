@@ -1,5 +1,5 @@
+import logging
 from decimal import Decimal, InvalidOperation
-
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
@@ -31,8 +31,15 @@ class IsDonoOrReadOnly(permissions.BasePermission):
         return request.method in permissions.SAFE_METHODS or obj.dono_id == request.user.id
 
 
+logger = logging.getLogger(__name__)
+
+
 def avisar(destino, assunto, texto):
-    send_mail(assunto, texto, settings.DEFAULT_FROM_EMAIL, [destino], fail_silently=True)
+    """Envia e-mail sem derrubar a requisição, mas registra a falha no log (antes ela sumia em silêncio)."""
+    try:
+        send_mail(assunto, texto, settings.DEFAULT_FROM_EMAIL, [destino])
+    except Exception:
+        logger.exception("Falha ao enviar e-mail para %s (assunto: %s)", destino, assunto)
 
 
 def so_numeros(valores):
@@ -291,7 +298,7 @@ class DenunciaViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
 
     def get_queryset(self):
         u = self.request.user
-        qs = Denuncia.objects.select_related("anuncio").order_by("-criado_em")
+        qs = Denuncia.objects.select_related("anuncio__dono", "denunciante").order_by("-criado_em")
         if u.is_moderador:
             return qs.filter(status=self.request.query_params["status"]) if "status" in self.request.query_params else qs
         return qs.filter(denunciante=u)
@@ -343,6 +350,8 @@ class DashboardView(APIView):
             anuncios = anuncios.filter(criado_em__date__lte=parse_date(p["fim"]))
         if p.get("categoria", "").isdigit():
             anuncios = anuncios.filter(categorias=p["categoria"])
+        if p.get("modalidade") in Anuncio.Modalidade.values:
+            anuncios = anuncios.filter(modalidade=p["modalidade"])
         concluidas = Proposta.objects.filter(status=Proposta.Status.CONCLUIDA, anuncio__in=anuncios)
         return Response({
             "anuncios_por_categoria": list(anuncios.values("categorias__nome").annotate(

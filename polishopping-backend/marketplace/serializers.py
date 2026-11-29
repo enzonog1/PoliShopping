@@ -166,10 +166,13 @@ class AvaliacaoSerializer(serializers.ModelSerializer):
 
 class DenunciaSerializer(serializers.ModelSerializer):
     anuncio_titulo = serializers.CharField(source="anuncio.titulo", read_only=True)
+    anuncio_dono = serializers.CharField(source="anuncio.dono.nome_completo", read_only=True)
+    denunciante_nome = serializers.CharField(source="denunciante.nome_completo", read_only=True)
 
     class Meta:
         model = Denuncia
-        fields = ["id", "anuncio", "anuncio_titulo", "motivo", "detalhamento", "status", "criado_em"]
+        fields = ["id", "anuncio", "anuncio_titulo", "anuncio_dono", "denunciante_nome", "motivo",
+                  "detalhamento", "status", "criado_em"]
         read_only_fields = ["status"]
 
     def validate_anuncio(self, anuncio):

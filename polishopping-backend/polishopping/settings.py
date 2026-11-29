@@ -70,6 +70,10 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
+# Fotos persistentes sem disco pago: com CLOUDINARY_URL definida, os uploads vão para o Cloudinary (plano gratuito).
+if os.environ.get("CLOUDINARY_URL"):
+    INSTALLED_APPS += ["cloudinary_storage", "cloudinary"]
+    STORAGES["default"] = {"BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Atrás do proxy do Render: sem isso o Django acha que a requisição é http e gera URLs de foto http:// (conteúdo misto).
@@ -78,8 +82,15 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_TRUSTED_ORIGINS = env_lista("CSRF_TRUSTED_ORIGINS")
 
-# E-mail: sem EMAIL_HOST os e-mails (inclusive o código de verificação) só aparecem no terminal/log.
-if os.environ.get("EMAIL_HOST"):
+# E-mail. O plano gratuito do Render bloqueia SMTP (portas 25, 465 e 587), então em produção use uma API HTTP:
+#   BREVO_API_KEY  -> envia pela API do Brevo (django-anymail)
+#   EMAIL_HOST     -> SMTP comum (só funciona fora do plano gratuito do Render)
+#   nenhum         -> os e-mails (inclusive o código de verificação) aparecem só no terminal/log
+if os.environ.get("BREVO_API_KEY"):
+    INSTALLED_APPS += ["anymail"]
+    EMAIL_BACKEND = "anymail.backends.brevo.EmailBackend"
+    ANYMAIL = {"BREVO_API_KEY": os.environ["BREVO_API_KEY"]}
+elif os.environ.get("EMAIL_HOST"):
     EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
     EMAIL_HOST = os.environ["EMAIL_HOST"]
     EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
@@ -88,6 +99,7 @@ if os.environ.get("EMAIL_HOST"):
     EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+# Com Brevo, o remetente precisa ser um e-mail verificado na conta (Senders & IP).
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "nao-responda@polishopping.local")
 
 # React em desenvolvimento (Vite usa 5173, create-react-app usa 3000) + endereço do front em produção

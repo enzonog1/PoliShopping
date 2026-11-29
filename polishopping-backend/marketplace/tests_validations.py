@@ -63,3 +63,12 @@ class ValidacoesTests(APITestCase):
         r = self.client.post("/api/moderacao/", {"denuncia": d.id, "tipo": "advertir", "justificativa": "Cuidado"})
         self.assertEqual(r.status_code, 201, r.data)
         self.assertEqual(mail.outbox[-1].to, ["ana@usp.br"])
+
+    def test_dashboard_filtra_por_modalidade(self):
+        Anuncio.objects.create(dono=self.ana, titulo="Troca", descricao="x", modalidade="troca",
+                               quantidade=1, ponto_encontro="Biênio").categorias.add(self.cat)
+        self.client.force_authenticate(self.mod)
+        todos = self.client.get("/api/dashboard/").data["anuncios_por_modalidade"]
+        so_troca = self.client.get("/api/dashboard/", {"modalidade": "troca"}).data["anuncios_por_modalidade"]
+        self.assertEqual(len(todos), 2)
+        self.assertEqual([i["modalidade"] for i in so_troca], ["troca"])

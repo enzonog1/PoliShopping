@@ -1,21 +1,12 @@
-from django.urls import path
-from rest_framework.routers import DefaultRouter
-
-from . import views
-
-router = DefaultRouter()
-router.register("categorias", views.CategoriaViewSet, basename="categoria")
-router.register("anuncios", views.AnuncioViewSet, basename="anuncio")
-router.register("propostas", views.PropostaViewSet, basename="proposta")
-router.register("denuncias", views.DenunciaViewSet, basename="denuncia")
-router.register("moderacao", views.AcaoModeracaoViewSet, basename="moderacao")
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path, re_path
+from django.views.static import serve
 
 urlpatterns = [
-    path("auth/registro/", views.RegistroView.as_view()),
-    path("auth/login/", views.LoginView.as_view()),
-    path("auth/eu/", views.EuView.as_view()),
-    path("auth/verificar/", views.VerificarView.as_view()),
-    path("auth/reenviar-codigo/", views.ReenviarCodigoView.as_view()),
-    path("auth/senha/", views.AlterarSenhaView.as_view()),
-    path("dashboard/", views.DashboardView.as_view()),
-] + router.urls
+    path("admin/", admin.site.urls),
+    path("api/", include("marketplace.urls")),
+]
+# Fotos no disco local: static() só funciona com DEBUG ligado, então em produção servimos /media/ explicitamente.
+# Com Cloudinary (CLOUDINARY_URL) as fotos têm URL própria e esta rota não é usada.
+urlpatterns += [re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT})]
