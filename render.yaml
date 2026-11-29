@@ -16,13 +16,7 @@ services:
         fromDatabase:
           name: polishopping-db
           property: connectionString
-      - key: CORS_ALLOWED_ORIGINS      # endereço do site, ex.: https://polishopping.onrender.com
-        sync: false
-      - key: CLOUDINARY_URL            # fotos persistentes: cloudinary://API_KEY:API_SECRET@CLOUD_NAME
-        sync: false
-      - key: BREVO_API_KEY             # e-mails (código de verificação) pela API do Brevo
-        sync: false
-      - key: DEFAULT_FROM_EMAIL        # remetente verificado no Brevo
+      - key: CORS_ALLOWED_ORIGINS      # endereço do site, ex.: https://polishopping.onrender.com (sem barra no final)
         sync: false
       - key: DJANGO_SUPERUSER_USERNAME
         sync: false
@@ -33,6 +27,18 @@ services:
       - key: DJANGO_SUPERUSER_NOME_COMPLETO
         sync: false
       - key: DJANGO_SUPERUSER_NUSP
+        sync: false
+      # Fotos (Cloudinary): sem isso as fotos somem a cada deploy no plano gratuito
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      # E-mail (Brevo, pela API HTTP: o plano gratuito bloqueia SMTP)
+      - key: BREVO_API_KEY
+        sync: false
+      - key: DEFAULT_FROM_EMAIL        # ex.: PoliShopping <remetente-verificado@dominio.com>
         sync: false
 
   - type: web

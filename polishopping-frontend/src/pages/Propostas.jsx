@@ -36,8 +36,9 @@ export default function Propostas() {
   const trocarAba = (nova) => { setPagina(1); setAviso(""); setAval(null); setAba(nova); };
   return (
     <>
-      <div className="pagina-topo"><h1>Propostas</h1><p className="mut">Acompanhe as negociações que você recebeu e enviou.</p></div>
-      <div className="abas">
+      <h1>Propostas</h1>
+      <p className="subtitulo">Acompanhe as negociações dos seus anúncios e das propostas que você enviou.</p>
+      <div className="row">
         <button className={aba === "recebidas" ? "" : "sec"} onClick={() => trocarAba("recebidas")}>Recebidas</button>
         <button className={aba === "enviadas" ? "" : "sec"} onClick={() => trocarAba("enviadas")}>Enviadas</button>
       </div>
@@ -59,7 +60,7 @@ export default function Propostas() {
           <div className="row">
             {aba === "recebidas" && p.status === "pendente" && (
               <>
-                <button onClick={() => agir(p.id, "aceitar", {}, "Proposta aceita. O contato do interessado foi liberado.")}>Aceitar</button>
+                <button className="verde" onClick={() => agir(p.id, "aceitar", {}, "Proposta aceita. O contato do interessado foi liberado.")}>Aceitar</button>
                 <button className="sec" onClick={() => recusar(p.id)}>Recusar</button>
               </>
             )}

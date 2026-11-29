@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-import { Link, NavLink, Navigate, Route, Routes } from "react-router-dom";
-import { api } from "./api.js";
+import { useEffect } from "react";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth.jsx";
-import { Icone, iniciais } from "./componentes.jsx";
+import { Avatar, Icone } from "./componentes.jsx";
 import { Cadastro, Login, Perfil, Verificar } from "./pages/Auth.jsx";
 import { Catalogo, Detalhe, Formulario, MeusAnuncios } from "./pages/Anuncios.jsx";
 import Propostas from "./pages/Propostas.jsx";
@@ -16,33 +15,38 @@ function Privada({ children, moderador }) {
   return children;
 }
 
-const Pagina = ({ children }) => <div className="miolo">{children}</div>;
+// Ao trocar de página, volta ao topo (senão abrir um anúncio no fim do catálogo mantém a rolagem)
+function RolarAoTopo() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
+
+const CATEGORIAS_RODAPE = ["Livros e Anotações", "Vestuário e Jalecos", "Calculadoras & Equip.", "Componentes Eletrônicos"];
 
 function Rodape() {
-  const [cats, setCats] = useState([]);
-  useEffect(() => { api("/categorias/").then(setCats).catch(() => { }); }, []);
   return (
     <footer className="rodape">
-      <div className="miolo">
-        <div className="rodape-grade">
-          <div>
+      <div className="rodape-miolo">
+        <div className="rodape-topo">
+          <div className="rodape-marca">
             <p className="marca">Poli<span>Shopping</span></p>
-            <p className="rodape-texto">Iniciativa estudantil para promover a economia circular, sustentabilidade e auxílio mútuo entre os alunos, professores e funcionários da Escola Politécnica da USP.</p>
+            <p>Iniciativa estudantil para promover a economia circular, sustentabilidade e auxílio mútuo entre os alunos, professores e funcionários da Escola Politécnica da USP.</p>
           </div>
-          <div className="rodape-cols">
+          <div className="rodape-colunas">
             <div>
               <h4>Categorias</h4>
-              {cats.slice(0, 5).map((c) => <Link key={c.id} to={`/?categoria=${c.id}`}>{c.nome}</Link>)}
+              <ul>{CATEGORIAS_RODAPE.map((c) => <li key={c}><Link to={`/?cat=${encodeURIComponent(c)}`}>{c}</Link></li>)}</ul>
             </div>
             <div>
               <h4>Poli-USP</h4>
-              <span>Grêmio Politécnico</span><span>Diretoria da Poli</span><span>Butantã Campus</span>
+              <ul><li>Grêmio Politécnico</li><li>Diretoria da Poli</li><li>Butantã Campus</li></ul>
             </div>
           </div>
         </div>
         <div className="rodape-base">
-          <span>© {new Date().getFullYear()} PoliShopping. Desenvolvido com orgulho por alunos da Engenharia.</span>
-          <strong>Apenas encontros no campus da USP Butantã.</strong>
+          <span>© {new Date().getFullYear()} PoliShopping. Desenvolvido com orgulho por alunos da Engenharia de Computação.</span>
+          <b>Apenas encontros no campus da USP Butantã.</b>
         </div>
       </div>
     </footer>
@@ -52,63 +56,59 @@ function Rodape() {
 export default function App() {
   const { user, sair } = useAuth();
   return (
-    <div className="app">
+    <>
+      <RolarAoTopo />
       <header className="topo">
-        <nav className="miolo" aria-label="Principal">
-          <Link to="/" className="logo">
-            <span className="logo-marca"><Icone nome="carrinho" tamanho={20} /></span>
-            <span><span className="marca">Poli<span>Shopping</span></span><small>Plataforma comunitária Poli-USP</small></span>
+        <div className="topo-miolo">
+          <Link to="/" className="logo" aria-label="PoliShopping, página inicial">
+            <span className="logo-icone"><Icone nome="carrinho" tamanho={20} /></span>
+            <span>
+              <span className="logo-nome">Poli<span>Shopping</span></span>
+              <span className="logo-sub">Plataforma comunitária Poli-USP</span>
+            </span>
           </Link>
-          <div className="menu">
+          <nav aria-label="Principal">
             <NavLink to="/" end>Início</NavLink>
-            {user && (
-              <>
-                <NavLink to="/novo">Criar Anúncio</NavLink>
-                <NavLink to="/meus">Meus Anúncios</NavLink>
-                <NavLink to="/propostas">Propostas</NavLink>
-              </>
-            )}
-            {user?.is_moderador && (
-              <>
-                <NavLink to="/moderacao">Moderação</NavLink>
-                <NavLink to="/dashboard">Admin Dashboard</NavLink>
-              </>
-            )}
-          </div>
-          <div className="conta">
+            {user && <NavLink to="/novo">Criar Anúncio</NavLink>}
+            {user && <NavLink to="/meus">Meus anúncios</NavLink>}
+            {user && <NavLink to="/propostas">Propostas</NavLink>}
+            {user?.is_moderador && <NavLink to="/moderacao">Moderação</NavLink>}
+            {user?.is_moderador && <NavLink to="/dashboard">Admin Dashboard</NavLink>}
+          </nav>
+          <div className="topo-usuario">
             {user ? (
               <>
-                <Link to="/perfil" className="pilula" title="Meu perfil"><i className="ponto" />{user.nome_completo.split(" ")[0]}</Link>
-                <span className="avatar" aria-hidden="true">{iniciais(user.nome_completo)}</span>
-                <button type="button" className="sair" onClick={sair}>Sair</button>
+                <Link to="/perfil" className="pilula" title="Meu perfil"><i className="ponto" />{user.email.split("@")[0]}</Link>
+                <Link to="/perfil" aria-label="Meu perfil"><Avatar nome={user.nome_completo} tamanho={34} /></Link>
+                <button type="button" className="link-claro" onClick={sair}>Sair</button>
               </>
             ) : (
               <>
-                <NavLink to="/login" className="entrar">Entrar</NavLink>
+                <NavLink to="/login" className="link-claro">Entrar</NavLink>
                 <Link to="/cadastro" className="botao amarelo">Cadastrar</Link>
               </>
             )}
           </div>
-        </nav>
+        </div>
       </header>
       <main>
         <Routes>
           <Route path="/" element={<Catalogo />} />
-          <Route path="/anuncios/:id" element={<Pagina><Detalhe /></Pagina>} />
-          <Route path="/login" element={<Pagina><Login /></Pagina>} />
-          <Route path="/cadastro" element={<Pagina><Cadastro /></Pagina>} />
-          <Route path="/verificar" element={<Pagina><Verificar /></Pagina>} />
-          <Route path="/perfil" element={<Pagina><Privada><Perfil /></Privada></Pagina>} />
-          <Route path="/novo" element={<Pagina><Privada><Formulario key="novo" /></Privada></Pagina>} />
-          <Route path="/anuncios/:id/editar" element={<Pagina><Privada><Formulario key="editar" /></Privada></Pagina>} />
-          <Route path="/meus" element={<Pagina><Privada><MeusAnuncios /></Privada></Pagina>} />
-          <Route path="/propostas" element={<Pagina><Privada><Propostas /></Privada></Pagina>} />
-          <Route path="/moderacao" element={<Pagina><Privada moderador><Moderacao /></Privada></Pagina>} />
-          <Route path="/dashboard" element={<Pagina><Privada moderador><Dashboard /></Privada></Pagina>} />
-          <Route path="*" element={<Pagina><div className="vazio"><h1>Página não encontrada</h1><Link to="/">Voltar ao catálogo</Link></div></Pagina>} />
+          <Route path="/anuncios/:id" element={<Detalhe />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/cadastro" element={<Cadastro />} />
+          <Route path="/verificar" element={<Verificar />} />
+          <Route path="/perfil" element={<Privada><Perfil /></Privada>} />
+          <Route path="/novo" element={<Privada><Formulario key="novo" /></Privada>} />
+          <Route path="/anuncios/:id/editar" element={<Privada><Formulario key="editar" /></Privada>} />
+          <Route path="/meus" element={<Privada><MeusAnuncios /></Privada>} />
+          <Route path="/propostas" element={<Privada><Propostas /></Privada>} />
+          <Route path="/moderacao" element={<Privada moderador><Moderacao /></Privada>} />
+          <Route path="/dashboard" element={<Privada moderador><Dashboard /></Privada>} />
+          <Route path="*" element={<div className="vazio"><h1>Página não encontrada</h1><Link to="/">Voltar ao catálogo</Link></div>} />
         </Routes>
       </main>
       <Rodape />
-    </div>
+    </>
   );
 }
