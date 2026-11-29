@@ -6,6 +6,9 @@ from django.views.static import serve
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("marketplace.urls")),
-    # static() só funciona com DEBUG ligado; em produção as fotos enviadas precisam ser servidas explicitamente.
-    re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
 ]
+
+# Só quando as fotos ficam no disco do servidor (desenvolvimento ou disco persistente do Render).
+# Com Cloudinary as fotos são servidas por eles e essa rota nem existe.
+if not settings.USAR_CLOUDINARY:
+    urlpatterns.append(re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}))

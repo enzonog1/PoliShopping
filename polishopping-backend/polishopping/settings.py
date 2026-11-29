@@ -63,18 +63,28 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ---------- Fotos dos anúncios ----------
+# O disco do plano gratuito do Render é apagado a cada deploy/reinício, então há 3 modos:
+#  1) CLOUDINARY_CLOUD_NAME definido  -> fotos no Cloudinary (grátis, persistente; recomendado no plano gratuito)
+#  2) MEDIA_ROOT apontando para um Disco Persistente do Render (só em plano pago)
+#  3) nada definido                   -> pasta media/ local (desenvolvimento)
+USAR_CLOUDINARY = bool(os.environ.get("CLOUDINARY_CLOUD_NAME"))
 MEDIA_URL = "media/"
-# Em produção, aponte MEDIA_ROOT para um disco persistente (ex.: /var/data/media), senão as fotos somem a cada deploy.
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
-# Fotos persistentes sem disco pago: com CLOUDINARY_URL definida, os uploads vão para o Cloudinary (plano gratuito).
-if os.environ.get("CLOUDINARY_URL"):
+if USAR_CLOUDINARY:
     INSTALLED_APPS += ["cloudinary_storage", "cloudinary"]
+    CLOUDINARY_STORAGE = {
+        "CLOUD_NAME": os.environ["CLOUDINARY_CLOUD_NAME"],
+        "API_KEY": os.environ["CLOUDINARY_API_KEY"],
+        "API_SECRET": os.environ["CLOUDINARY_API_SECRET"],
+    }
     STORAGES["default"] = {"BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage"}
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Atrás do proxy do Render: sem isso o Django acha que a requisição é http e gera URLs de foto http:// (conteúdo misto).
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -82,10 +92,11 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_TRUSTED_ORIGINS = env_lista("CSRF_TRUSTED_ORIGINS")
 
-# E-mail. O plano gratuito do Render bloqueia SMTP (portas 25, 465 e 587), então em produção use uma API HTTP:
-#   BREVO_API_KEY  -> envia pela API do Brevo (django-anymail)
-#   EMAIL_HOST     -> SMTP comum (só funciona fora do plano gratuito do Render)
-#   nenhum         -> os e-mails (inclusive o código de verificação) aparecem só no terminal/log
+# ---------- E-mail ----------
+# O plano gratuito do Render BLOQUEIA SMTP (portas 25, 465 e 587), então em produção use a API HTTP do Brevo.
+#  1) BREVO_API_KEY definida -> envia pela API do Brevo (funciona no plano gratuito)
+#  2) EMAIL_HOST definido    -> SMTP comum (desenvolvimento, ou Render pago)
+#  3) nada definido          -> os e-mails (inclusive o código de verificação) aparecem no terminal/log
 if os.environ.get("BREVO_API_KEY"):
     INSTALLED_APPS += ["anymail"]
     EMAIL_BACKEND = "anymail.backends.brevo.EmailBackend"
@@ -99,8 +110,8 @@ elif os.environ.get("EMAIL_HOST"):
     EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-# Com Brevo, o remetente precisa ser um e-mail verificado na conta (Senders & IP).
-DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "nao-responda@polishopping.local")
+# Com o Brevo, este endereço precisa ser um remetente verificado no painel deles.
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "PoliShopping <nao-responda@polishopping.local>")
 
 # React em desenvolvimento (Vite usa 5173, create-react-app usa 3000) + endereço do front em produção
 CORS_ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:3000"] + env_lista("CORS_ALLOWED_ORIGINS")
