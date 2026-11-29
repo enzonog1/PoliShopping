@@ -10,10 +10,14 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!localStorage.getItem("token")) return;
-    api("/auth/eu/")
-      .then(setUser)
-      .catch(() => localStorage.removeItem("token"))
-      .finally(() => setCarregando(false));
+    // só uma resposta 401 derruba a sessão (feito no api.js); falha de rede não desloga ninguém
+    api("/auth/eu/").then(setUser).catch(() => { }).finally(() => setCarregando(false));
+  }, []);
+
+  useEffect(() => {
+    const expirou = () => setUser(null);
+    window.addEventListener("sessao-expirada", expirou);
+    return () => window.removeEventListener("sessao-expirada", expirou);
   }, []);
 
   const entrar = ({ token, usuario }) => {
