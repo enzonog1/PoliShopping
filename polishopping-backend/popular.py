@@ -15,16 +15,16 @@ USUARIOS = [
     ("juliana.prado@usp.br", "Juliana Prado", 12345604, "interessado"),
 ]
 
-CATEGORIAS = ["Livros", "Eletrônicos", "Material de estudo"]
+CATEGORIAS = ["Livros e Anotações", "Vestuário e Jalecos", "Calculadoras & Equip.", "Componentes Eletrônicos", "Moradia / Vagas"]
 
 # (e-mail do dono, título, descrição, modalidade, preço, quantidade, ponto de encontro, categoria)
 ANUNCIOS = [
     ("carlos.duarte@usp.br", "Calculadora científica HP 50g",
      "Pouco usada, funcionando perfeitamente, acompanha capa.",
-     "venda", "250.00", 1, "Vão livre da Poli", "Eletrônicos"),
+     "venda", "250.00", 1, "Vão livre da Poli", "Calculadoras & Equip."),
     ("marina.lima@usp.br", "Livro Termodinâmica (Çengel)",
      "Edição recente, sem anotações.",
-     "venda", "90.00", 1, "Biblioteca da Elétrica", "Livros"),
+     "venda", "90.00", 1, "Biblioteca da Elétrica", "Livros e Anotações"),
 ]
 
 # (e-mail do interessado, título do anúncio, mensagem)
