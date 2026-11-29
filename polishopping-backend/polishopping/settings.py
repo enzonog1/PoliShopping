@@ -1,9 +1,26 @@
+import os
 from pathlib import Path
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = "dev-troque-em-producao"
-DEBUG = True
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+
+
+def env_lista(nome):
+    return [x.strip() for x in os.environ.get(nome, "").split(",") if x.strip()]
+
+
+# No Render a variável RENDER existe sozinha: lá o padrão é produção (DEBUG desligado).
+DEBUG = os.environ.get("DEBUG", "0" if os.environ.get("RENDER") else "1") == "1"
+
+SECRET_KEY = os.environ.get("SECRET_KEY", "dev-troque-em-producao" if DEBUG else "")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("Defina a variável de ambiente SECRET_KEY.")
+
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"] + env_lista("ALLOWED_HOSTS")
+if os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+    ALLOWED_HOSTS.append(os.environ["RENDER_EXTERNAL_HOSTNAME"])
 
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
@@ -14,6 +31,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",   # serve os arquivos estáticos (admin) em produção
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -32,20 +50,48 @@ TEMPLATES = [{
         "django.contrib.messages.context_processors.messages",
     ]},
 }]
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "db.sqlite3"}}
+
+# Local: SQLite. Em produção, o Render injeta DATABASE_URL (PostgreSQL).
+DATABASES = {"default": dj_database_url.config(
+    default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}", conn_max_age=600)}
+
 AUTH_USER_MODEL = "marketplace.Usuario"
 LANGUAGE_CODE = "pt-br"
 TIME_ZONE = "America/Sao_Paulo"
 USE_I18N = True
 USE_TZ = True
-STATIC_URL = "static/"
-MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"  # e-mails aparecem no terminal
 
-# React em desenvolvimento (Vite usa 5173, create-react-app usa 3000)
-CORS_ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:3000"]
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+MEDIA_URL = "media/"
+# Em produção, aponte MEDIA_ROOT para um disco persistente (ex.: /var/data/media), senão as fotos somem a cada deploy.
+MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# Atrás do proxy do Render: sem isso o Django acha que a requisição é http e gera URLs de foto http:// (conteúdo misto).
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+CSRF_TRUSTED_ORIGINS = env_lista("CSRF_TRUSTED_ORIGINS")
+
+# E-mail: sem EMAIL_HOST os e-mails (inclusive o código de verificação) só aparecem no terminal/log.
+if os.environ.get("EMAIL_HOST"):
+    EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+    EMAIL_HOST = os.environ["EMAIL_HOST"]
+    EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+    EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+    EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+    EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "nao-responda@polishopping.local")
+
+# React em desenvolvimento (Vite usa 5173, create-react-app usa 3000) + endereço do front em produção
+CORS_ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:3000"] + env_lista("CORS_ALLOWED_ORIGINS")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -55,5 +101,9 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticatedOrReadOnly"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 12,
-    "DEFAULT_THROTTLE_RATES": {"verificacao": "20/hour"},  # freia tentativas de adivinhar o código
+    "DEFAULT_THROTTLE_RATES": {
+        "verificacao": "20/hour",   # freia tentativas de adivinhar o código
+        "login": "10/minute",       # freia tentativas de adivinhar a senha
+        "registro": "10/hour",      # evita disparo em massa de e-mails de código
+    },
 }
