@@ -12,48 +12,63 @@ export default function Propostas() {
   const [aviso, setAviso] = useState("");
   const [aval, setAval] = useState(null);
   const [form, setForm] = useState({ nota: 5, comentario: "" });
+  const [versao, setVersao] = useState(0); // incrementar recarrega a lista
 
-  const carregar = () => api("/propostas/", { params: { [aba]: 1, page: pagina } }).then(setDados).catch((x) => setErro(x.message));
-  useEffect(() => { setDados(null); carregar(); }, [aba, pagina]);
+  useEffect(() => {
+    let vivo = true;
+    setDados(null);
+    setErro("");
+    api("/propostas/", { params: { [aba]: 1, page: pagina } })
+      .then((d) => vivo && setDados(d))
+      .catch((x) => vivo && setErro(x.message));
+    return () => { vivo = false; };
+  }, [aba, pagina, versao]);
 
   const agir = async (id, acao, corpo, ok) => {
     setErro(""); setAviso("");
-    try { await api(`/propostas/${id}/${acao}/`, { method: "POST", body: corpo }); setAviso(ok); setAval(null); carregar(); }
+    try { await api(`/propostas/${id}/${acao}/`, { method: "POST", body: corpo }); setAviso(ok); setAval(null); setVersao((v) => v + 1); }
     catch (x) { setErro(x.message); }
   };
   const recusar = (id) => {
     const j = window.prompt("Justificativa (opcional):");
     if (j !== null) agir(id, "recusar", { justificativa: j }, "Proposta recusada.");
   };
+  const trocarAba = (nova) => { setPagina(1); setAviso(""); setAval(null); setAba(nova); };
   return (
     <>
       <h1>Propostas</h1>
       <div className="row">
-        <button className={aba === "recebidas" ? "" : "sec"} onClick={() => { setPagina(1); setAba("recebidas"); }}>Recebidas</button>
-        <button className={aba === "enviadas" ? "" : "sec"} onClick={() => { setPagina(1); setAba("enviadas"); }}>Enviadas</button>
+        <button className={aba === "recebidas" ? "" : "sec"} onClick={() => trocarAba("recebidas")}>Recebidas</button>
+        <button className={aba === "enviadas" ? "" : "sec"} onClick={() => trocarAba("enviadas")}>Enviadas</button>
       </div>
-      {aviso && <p className="ok">{aviso}</p>}
-      {erro && <p className="erro">{erro}</p>}
-      {dados && dados.results.length === 0 && <p>Nenhuma proposta por aqui.</p>}
+      {aviso && <p className="ok" role="status">{aviso}</p>}
+      {erro && <p className="erro" role="alert">{erro}</p>}
+      {dados && dados.results.length === 0 && <p className="vazio">Nenhuma proposta por aqui.</p>}
       {dados?.results.map((p) => (
         <div className="card" key={p.id}>
           <div className="linha">
             <Link to={`/anuncios/${p.anuncio}`}><b>{p.anuncio_titulo}</b></Link>
             <Selo lista={STATUS_PROPOSTA} valor={p.status} />
           </div>
-          <p className="mut">De {p.interessado.nome_completo}{p.mensagem ? `: “${p.mensagem}”` : ""}</p>
+          <p className="mut">
+            {aba === "recebidas" ? `De ${p.interessado.nome_completo}` : "Enviada por você"}
+            {p.mensagem ? `: “${p.mensagem}”` : ""}
+          </p>
           {p.justificativa_recusa && <p className="mut">Justificativa da recusa: {p.justificativa_recusa}</p>}
           {p.contato && <p>Contato para combinar o encontro: <b>{p.contato}</b></p>}
           <div className="row">
             {aba === "recebidas" && p.status === "pendente" && (
               <>
-                <button onClick={() => agir(p.id, "aceitar", {}, "Proposta aceita. O contato do comprador foi liberado.")}>Aceitar</button>
+                <button onClick={() => agir(p.id, "aceitar", {}, "Proposta aceita. O contato do interessado foi liberado.")}>Aceitar</button>
                 <button className="sec" onClick={() => recusar(p.id)}>Recusar</button>
               </>
             )}
-            {["aceita", "concluida"].includes(p.status) && (
-              <button className="sec" onClick={() => setAval(aval === p.id ? null : p.id)}>Marcar como concluído e avaliar</button>
+            {["aceita", "concluida"].includes(p.status) && !p.avaliada_por_mim && (
+              <button className="sec" onClick={() => setAval(aval === p.id ? null : p.id)}>
+                {p.status === "aceita" ? "Marcar como concluído e avaliar" : "Avaliar"}
+              </button>
             )}
+            {p.avaliada_por_mim && <span className="mut">Você já avaliou esta negociação.</span>}
           </div>
           {aval === p.id && (
             <form className="form" onSubmit={(e) => { e.preventDefault(); agir(p.id, "avaliar", { nota: Number(form.nota), comentario: form.comentario }, "Avaliação registrada. Obrigado!"); }}>
