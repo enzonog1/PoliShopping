@@ -38,3 +38,4 @@ O React envia o token no cabeçalho: `Authorization: Token <token>`.
 ## Ainda falta
 - Recuperação de senha esquecida, expiração de sessão por inatividade e exportação do dashboard.
 - Exclusão lógica de anúncio (hoje o DELETE apaga o registro).
+
