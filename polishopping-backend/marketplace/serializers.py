@@ -38,6 +38,12 @@ class RegistroSerializer(serializers.ModelSerializer):
         model = Usuario
         fields = ["nome_completo", "email", "nusp", "password"]
 
+    def validate_email(self, valor):
+        valor = valor.strip().lower()
+        if Usuario.objects.filter(email__iexact=valor).exists():
+            raise serializers.ValidationError("Já existe uma conta com este e-mail.")
+        return valor
+
     def validate_password(self, valor):
         return validar_senha_forte(valor)
 
@@ -106,6 +112,7 @@ class AnuncioSerializer(serializers.ModelSerializer):
         fields = ["id", "dono", "titulo", "descricao", "modalidade", "preco", "quantidade",
                   "ponto_encontro", "estado", "categorias", "fotos", "criado_em"]
         read_only_fields = ["estado"]
+        extra_kwargs = {"preco": {"min_value": 0}}
 
     def validate(self, dados):
         modalidade = dados.get("modalidade", getattr(self.instance, "modalidade", None))
@@ -120,11 +127,12 @@ class PropostaSerializer(serializers.ModelSerializer):
     interessado = UsuarioPublicoSerializer(read_only=True)
     anuncio_titulo = serializers.CharField(source="anuncio.titulo", read_only=True)
     contato = serializers.SerializerMethodField()
+    avaliada_por_mim = serializers.SerializerMethodField()
 
     class Meta:
         model = Proposta
         fields = ["id", "anuncio", "anuncio_titulo", "interessado", "mensagem", "status",
-                  "justificativa_recusa", "contato", "criado_em"]
+                  "justificativa_recusa", "contato", "avaliada_por_mim", "criado_em"]
         read_only_fields = ["status", "justificativa_recusa"]
 
     def get_contato(self, p):
@@ -134,11 +142,19 @@ class PropostaSerializer(serializers.ModelSerializer):
         eu = self.context["request"].user
         return p.interessado.email if eu.id == p.anuncio.dono_id else p.anuncio.dono.email
 
+    def get_avaliada_por_mim(self, p):
+        """Permite ao front esconder o botão de avaliar para quem já avaliou (a view faz prefetch de avaliacoes)."""
+        eu = self.context["request"].user
+        return any(a.avaliador_id == eu.id for a in p.avaliacoes.all())
+
     def validate_anuncio(self, anuncio):
-        if anuncio.dono_id == self.context["request"].user.id:
+        eu = self.context["request"].user
+        if anuncio.dono_id == eu.id:
             raise serializers.ValidationError("Você não pode negociar um item anunciado por você mesmo")
         if anuncio.estado != Anuncio.Estado.ATIVO:
             raise serializers.ValidationError("Este anúncio não está disponível para negociação.")
+        if Proposta.objects.filter(anuncio=anuncio, interessado=eu, status=Proposta.Status.PENDENTE).exists():
+            raise serializers.ValidationError("Você já enviou uma proposta pendente para este anúncio.")
         return anuncio
 
 
@@ -157,7 +173,10 @@ class DenunciaSerializer(serializers.ModelSerializer):
         read_only_fields = ["status"]
 
     def validate_anuncio(self, anuncio):
-        if Denuncia.objects.filter(anuncio=anuncio, denunciante=self.context["request"].user).exists():
+        eu = self.context["request"].user
+        if anuncio.dono_id == eu.id:
+            raise serializers.ValidationError("Você não pode denunciar o seu próprio anúncio.")
+        if Denuncia.objects.filter(anuncio=anuncio, denunciante=eu).exists():
             raise serializers.ValidationError("Você já denunciou este anúncio.")
         return anuncio
 

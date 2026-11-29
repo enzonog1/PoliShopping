@@ -1,3 +1,6 @@
+from decimal import Decimal, InvalidOperation
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
@@ -29,7 +32,19 @@ class IsDonoOrReadOnly(permissions.BasePermission):
 
 
 def avisar(destino, assunto, texto):
-    send_mail(assunto, texto, "nao-responda@polishopping.local", [destino], fail_silently=True)
+    send_mail(assunto, texto, settings.DEFAULT_FROM_EMAIL, [destino], fail_silently=True)
+
+
+def so_numeros(valores):
+    """Descarta ids que não são números (evita erro 500 com ?categoria=abc)."""
+    return [v for v in valores if str(v).isdigit()]
+
+
+def decimal_ou_none(valor):
+    try:
+        return Decimal(valor)
+    except (InvalidOperation, TypeError):
+        return None
 
 
 def enviar_codigo(user):
@@ -40,6 +55,8 @@ def enviar_codigo(user):
 # ---------- Autenticação (AUT001) ----------
 class RegistroView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "registro"
 
     def post(self, request):
         s = RegistroSerializer(data=request.data)
@@ -51,6 +68,8 @@ class RegistroView(APIView):
 
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
 
     def post(self, request):
         s = LoginSerializer(data=request.data)
@@ -138,14 +157,14 @@ class AnuncioViewSet(viewsets.ModelViewSet):
         if self.action == "list":
             if p.get("q"):
                 qs = qs.filter(Q(titulo__icontains=p["q"]) | Q(descricao__icontains=p["q"]))
-            if p.getlist("categoria"):
-                qs = qs.filter(categorias__in=p.getlist("categoria")).distinct()
+            if so_numeros(p.getlist("categoria")):
+                qs = qs.filter(categorias__in=so_numeros(p.getlist("categoria"))).distinct()
             if p.get("modalidade"):
                 qs = qs.filter(modalidade=p["modalidade"])
-            if p.get("preco_min"):
-                qs = qs.filter(preco__gte=p["preco_min"])
-            if p.get("preco_max"):
-                qs = qs.filter(preco__lte=p["preco_max"])
+            if decimal_ou_none(p.get("preco_min")) is not None:
+                qs = qs.filter(preco__gte=decimal_ou_none(p["preco_min"]))
+            if decimal_ou_none(p.get("preco_max")) is not None:
+                qs = qs.filter(preco__lte=decimal_ou_none(p["preco_max"]))
         return qs
 
     def perform_create(self, serializer):
@@ -197,7 +216,8 @@ class PropostaViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, mixins.Ret
 
     def get_queryset(self):
         u, p = self.request.user, self.request.query_params
-        qs = Proposta.objects.select_related("anuncio", "interessado").order_by("-criado_em")
+        qs = (Proposta.objects.select_related("anuncio__dono", "interessado")
+              .prefetch_related("avaliacoes").order_by("-criado_em"))
         if p.get("recebidas"):
             return qs.filter(anuncio__dono=u)
         if p.get("enviadas"):
@@ -294,6 +314,9 @@ class AcaoModeracaoViewSet(mixins.CreateModelMixin, mixins.ListModelMixin, views
         acao = serializer.save(moderador=self.request.user)
         d, a = acao.denuncia, acao.denuncia.anuncio
         T = AcaoModeracao.Tipo
+        if acao.tipo == T.ADVERTIR:
+            avisar(a.dono.email, "Advertência no PoliShopping",
+                   acao.justificativa or "Um anúncio seu recebeu uma denúncia procedente. Revise as regras da comunidade.")
         d.status = Denuncia.Status.IMPROCEDENTE if acao.tipo == T.REJEITAR else Denuncia.Status.PROCEDENTE
         if acao.tipo in (T.REJEITAR, T.ADVERTIR) and a.estado == Anuncio.Estado.PENDENTE:
             a.estado = Anuncio.Estado.ATIVO
@@ -318,7 +341,7 @@ class DashboardView(APIView):
             anuncios = anuncios.filter(criado_em__date__gte=parse_date(p["inicio"]))
         if parse_date(p.get("fim", "")):
             anuncios = anuncios.filter(criado_em__date__lte=parse_date(p["fim"]))
-        if p.get("categoria"):
+        if p.get("categoria", "").isdigit():
             anuncios = anuncios.filter(categorias=p["categoria"])
         concluidas = Proposta.objects.filter(status=Proposta.Status.CONCLUIDA, anuncio__in=anuncios)
         return Response({
@@ -331,8 +354,7 @@ class DashboardView(APIView):
                 "mes").annotate(total=Count("id")).order_by("mes")),
             "valor_total_vendas": concluidas.filter(anuncio__modalidade=Anuncio.Modalidade.VENDA).aggregate(
                 t=Sum("anuncio__preco"))["t"] or 0,
-            "usuarios_ativos": get_user_model().objects.filter(is_active=True).count(),
+            "usuarios_ativos": get_user_model().objects.filter(is_active=True, email_verificado=True).count(),
             "denuncias_atendidas": Denuncia.objects.exclude(status=Denuncia.Status.ABERTA).count(),
             "denuncias_abertas": Denuncia.objects.filter(status=Denuncia.Status.ABERTA).count(),
         })
-
