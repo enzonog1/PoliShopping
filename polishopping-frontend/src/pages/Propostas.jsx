@@ -36,8 +36,8 @@ export default function Propostas() {
   const trocarAba = (nova) => { setPagina(1); setAviso(""); setAval(null); setAba(nova); };
   return (
     <>
-      <h1>Propostas</h1>
-      <div className="row">
+      <div className="pagina-topo"><h1>Propostas</h1><p className="mut">Acompanhe as negociações que você recebeu e enviou.</p></div>
+      <div className="abas">
         <button className={aba === "recebidas" ? "" : "sec"} onClick={() => trocarAba("recebidas")}>Recebidas</button>
         <button className={aba === "enviadas" ? "" : "sec"} onClick={() => trocarAba("enviadas")}>Enviadas</button>
       </div>
