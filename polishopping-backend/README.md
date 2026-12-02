@@ -34,7 +34,3 @@ No admin (`/admin/`), crie as categorias e marque `is_moderador` nos moderadores
 | `GET /api/dashboard/?inicio=&fim=&categoria=` | totais por categoria, modalidade e mês | DASH001 |
 
 O React envia o token no cabeçalho: `Authorization: Token <token>`.
-
-## Ainda falta
-- Recuperação de senha esquecida, expiração de sessão por inatividade e exportação do dashboard.
-- Exclusão lógica de anúncio (hoje o DELETE apaga o registro).
